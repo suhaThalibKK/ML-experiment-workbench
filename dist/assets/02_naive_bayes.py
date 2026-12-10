@@ -3,13 +3,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.impute import SimpleImputer
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-from sklearn.model_selection import train_test_split
 
 BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
-# Last column is the target; every preceding column must be a numeric feature.
-DATA_FILES = [BASE_DIR / "data" / "iris.csv", BASE_DIR / "data" / "wine.csv"]
+DATA_FILE = BASE_DIR / "data" / "naiv.csv"
+FEATURES = ["glucose", "bloodpressure"]
+TARGET = "diabetes"
 
 
 class GaussianNBFromScratch:
@@ -20,9 +18,8 @@ class GaussianNBFromScratch:
         self.classes_ = np.unique(y)
         self.means_ = np.array([X[y == label].mean(axis=0) for label in self.classes_])
         variances = np.array([X[y == label].var(axis=0) for label in self.classes_])
-        # A floor handles constant features, including an entirely constant dataset.
-        epsilon = max(1e-9 * float(X.var(axis=0).max()), 1e-12)
-        self.variances_ = variances + epsilon
+        # Match the small variance adjustment used in the lab record.
+        self.variances_ = variances + 1e-6
         self.log_priors_ = np.log([np.mean(y == label) for label in self.classes_])
         return self
 
@@ -38,37 +35,44 @@ class GaussianNBFromScratch:
         return self.classes_[np.argmax(self.joint_log_likelihood(X), axis=1)]
 
 
-def run_dataset(path):
-    # Step 1: Load the CSV and separate numeric features from class labels.
-    data = pd.read_csv(path, na_values=["?", "", "NA"])
-    data = data.dropna(subset=[data.columns[-1]])
-    X = data.iloc[:, :-1].apply(pd.to_numeric, errors="raise")
-    y = data.iloc[:, -1]
-    # Step 2: Split rows into training and test groups.
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
-    # Step 3: Fit missing-value replacements, class priors, means and variances on training
-    # data.
-    imputer = SimpleImputer(strategy="median", keep_empty_features=True)
-    X_train = imputer.fit_transform(X_train)
-    X_test = imputer.transform(X_test)
+def split_rows(count):
+    # Match np.random.seed(42) followed by np.random.shuffle in the record.
+    rows = np.arange(count)
+    np.random.RandomState(42).shuffle(rows)
+    split = int(0.8 * count)
+    return rows[:split], rows[split:]
+
+
+def main(path=DATA_FILE):
+    # Step 1: Load naiv.csv and separate measurements from the diabetes label.
+    data = pd.read_csv(path)
+    columns = FEATURES + [TARGET]
+    if not set(columns).issubset(data.columns):
+        raise ValueError("naiv.csv must contain glucose, bloodpressure and diabetes.")
+    X = data[FEATURES].to_numpy(dtype=float)
+    y = data[TARGET].to_numpy()
+    if not np.isfinite(X).all() or set(y) != {0, 1}:
+        raise ValueError("Expected finite measurements and both diabetes labels 0 and 1.")
+    print("First 5 rows of the dataset:")
+    print(data[columns].head())
+
+    # Step 2: Shuffle with seed 42 and take the first 80% for training.
+    train, test = split_rows(len(y))
+    X_train, X_test = X[train], X[test]
+    y_train, y_test = y[train], y[test]
+    if set(y_train) != {0, 1}:
+        raise ValueError("The shuffled training rows must contain both diabetes labels.")
+
+    # Step 3: Learn each class's prior, means and variances from training rows.
     model = GaussianNBFromScratch().fit(X_train, y_train)
     # Step 4: Score all classes for each test row and pick the largest.
     predictions = model.predict(X_test)
-    # Step 5: Compare predicted and actual labels and print the scores.
-    print(f"\nDataset: {path.name} | train={len(y_train)}, test={len(y_test)}")
-    print(f"Accuracy: {accuracy_score(y_test, predictions):.4f}")
-    print("Confusion matrix (class order:", list(model.classes_), ")")
-    print(confusion_matrix(y_test, predictions, labels=model.classes_))
-    print(classification_report(y_test, predictions, zero_division=0))
-    print(pd.DataFrame({"Actual": np.asarray(y_test), "Predicted": predictions}).head().to_string(index=False))
-    return model, X_test, np.asarray(y_test), predictions
-
-
-def main(paths=DATA_FILES):
-    for path in paths:
-        run_dataset(path)
+    # Step 5: Print accuracy and the first five actual/predicted pairs.
+    accuracy = np.mean(predictions == y_test)
+    print(f"\nAccuracy of Naive Bayes classifier: {accuracy:.2%}")
+    print("\nSample Predictions:")
+    print(pd.DataFrame({"Actual": y_test, "Predicted": predictions}).head())
+    return model, X_test, y_test, predictions
 
 
 if __name__ == "__main__":

@@ -17,6 +17,6 @@ close(splitDetails(practiceCases[2].rows,'Competition','Profit').gain,.124511249
 const first=lloydStep(toyPoints,[[1,1],[8,8]]),second=lloydStep(toyPoints,first.next);assert.ok(second.sse<first.sse);assert.deepEqual(first.labels,second.labels);close(second.sse,8/3);
 const em=emStep1D([1,1,2,7,8,7],{means:[2,6],variances:[4,4],weights:[.5,.5]});for(const row of em.responsibilities)close(row.reduce((a,b)=>a+b),1);close(em.next.weights.reduce((a,b)=>a+b),1);assert.ok(em.next.variances.every(v=>v>0));
 const doc=documentToy();assert.equal(doc.vocabulary.length,10);assert.equal(doc.totals.ham,9);assert.equal(doc.totals.spam,9);close(doc.probabilities[1],.9);
-const model=lab.models.gaussian.iris,terms=gaussianTerms(model,model.defaults),r=predictGaussian(model,model.defaults);terms.forEach((t,i)=>close(t.total,r.scores[i]));
+const model=lab.models.gaussian,terms=gaussianTerms(model,model.defaults),r=predictGaussian(model,model.defaults);terms.forEach((t,i)=>close(t.total,r.scores[i]));
 assert.equal(Object.values(lessonStepCounts).reduce((a,b)=>a+b),63);
 console.log('PASS: entropy edge cases, exact weather gains, seven practice roots and numeric tie, corrected profit counts, K-Means updates, EM normalization, document smoothing, Gaussian scores and 63 lesson steps.');

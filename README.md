@@ -8,7 +8,7 @@ An interactive machine learning companion for learners and instructors, covering
 - Review structured results, plots and the full captured Python console output.
 - Try ID3, Gaussian NB, document classification, Bayesian-network inference and KNN predictions using actual exported fitted parameters.
 - Explore clustering coordinates and memberships, select cross-validation folds and calculate matrix products and student-mark summaries.
-- Search and paginate the complete Weather, Iris, Wine, Cleveland and SMS datasets; download each CSV.
+- Search and paginate the complete reference weather, Iris, SMS, heart and diabetes datasets; download each CSV.
 - Read, copy and download the complete Python programs.
 - Download the supplied printable record, each standalone study notebook and the complete program package.
 - Share a direct link to a particular experiment and tab.
@@ -16,6 +16,19 @@ An interactive machine learning companion for learners and instructors, covering
 ## Execution model
 
 The Output views show the verified local Python runs, clearly labelled as captured outputs. The interactive panels calculate in the browser from the exported fitted models. The app does not claim to execute scikit-learn or pgmpy training on its web host. The full Python implementation is available to execute in Colab or locally.
+
+The workbench uses the datasets and settings from the supplied printable record. Each notebook can run with its embedded reference data or load the same file through Colab Files.
+
+| Experiment | Verified reference result |
+| --- | --- |
+| 1. ID3 | Same learned branches and **yes** for the record’s example. The console uses connected branch lines. |
+| 2. Gaussian Naive Bayes | `naiv.csv`, 188/199 correct (**94.47%**) and matching sample predictions. |
+| 3. Document classifier | SMS `spam.csv`, **97.82% accuracy**. The original 20% training split retains duplicates. |
+| 4. Heart disease | **83.91% accuracy**, **0.9211 ROC AUC**, using the record’s Categorical Naive Bayes fallback. The record bins all rows before splitting, so this is a reproduction of its evaluation. |
+| 5. EM and K-Means | Silhouette scores **0.475** for EM and **0.460** for K-Means. |
+| 6. KNN | **98.33% accuracy**, 59/60 correct, with raw Iris measurements. |
+| 7. Five-fold cross-validation | Matching fold scores and mean accuracy (**0.953**). |
+| 8. Logistic Regression in Colab | **73.59% accuracy**, 170/231 correct. Colab basics accompany the record’s practical. |
 
 All entered demonstration values stay in the browser. There are no analytics, remote form submissions or additional external script dependencies. Dataset provenance is available in the app downloads.
 
@@ -35,7 +48,7 @@ With Node installed, run:
 npm run check
 ```
 
-`export_lab_data.py` rebuilds `lab-data.json` using the corrected Python programs in the parent workspace and their real fitted parameters. It requires the same Python libraries as the original lab. The app has no runtime Python dependency.
+`export_lab_data.py` rebuilds `lab-data.json` and the workbench figures from the Python programs and datasets in `dist/assets`. It requires the Python libraries listed in the download ZIP. The app has no runtime Python dependency.
 
 Each experiment has a standalone notebook linked in its Python program tab. CSV-based
 notebooks offer embedded data by default and an uploaded-file option. The Python program tab links each compatible CSV and, where applicable, the dataset example in the printable record. For local
@@ -48,7 +61,7 @@ The workbench serves the supplied printable PDF separately.
 
 ## Validation
 
-- 143 model checks, including equality of all 61 heart posteriors and 60 KNN test predictions against Python.
+- Model checks compare all 87 heart posteriors, 199 Naive Bayes predictions and 60 KNN predictions with Python.
 - All eight experiment output, interactive, dataset and source views checked in the browser.
 - Dataset empty search and pagination, Wine's 13-feature input, ham/spam classification, cross-validation fold selection, matrix calculations and clustering controls checked interactively.
 - Responsive desktop and mobile layouts checked.

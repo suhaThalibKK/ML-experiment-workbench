@@ -89,7 +89,7 @@ def main():
     print("\nDecision tree:")
     print_tree(root)
     # Step 4: Follow the new sample down the tree.
-    sample = {"outlook": "sunny", "temperature": "hot", "humidity": "normal", "windy": "False"}
+    sample = {"outlook": "sunny", "temperature": "hot", "humidity": "normal", "windy": "strong"}
     print("\nNew sample:", sample)
     print("Predicted label:", classify(root, sample))
     # Step 5: Count correct predictions on the training rows.

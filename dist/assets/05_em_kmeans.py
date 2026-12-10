@@ -5,12 +5,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.metrics import silhouette_score
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
-DATA_FILE = BASE_DIR / "data" / "iris.csv"
+DATA_FILE = BASE_DIR / "data" / "iris_cv.csv"
 RESULTS_DIR = BASE_DIR / "results"
 N_CLUSTERS = 3
 
@@ -18,9 +18,8 @@ N_CLUSTERS = 3
 def main():
     # Step 1: Read the measurements and hold the species label aside.
     data = pd.read_csv(DATA_FILE)
-    # Species is used only for the external evaluation, never for fitting.
+    print("First 5 rows of dataset:\n", data.head())
     target = next((c for c in data if c.lower() in {"species", "variety", "class"}), None)
-    labels = data[target] if target else None
     features = data.drop(columns=[c for c in data if c == target or c.lower() == "id"])
     X = features.apply(pd.to_numeric, errors="raise").to_numpy()
     if X.shape[1] < 2 or not np.isfinite(X).all():
@@ -30,26 +29,23 @@ def main():
     # Step 3: Fit K-Means and the Gaussian mixture.
     kmeans = KMeans(n_clusters=N_CLUSTERS, n_init=10, random_state=42)
     # GaussianMixture learns its parameters using Expectation-Maximization.
-    gmm = GaussianMixture(n_components=N_CLUSTERS, covariance_type="full",
-                          n_init=10, max_iter=500, reg_covar=1e-6, random_state=42)
+    gmm = GaussianMixture(n_components=N_CLUSTERS, random_state=42)
     km_labels = kmeans.fit_predict(X_scaled)
     em_labels = gmm.fit_predict(X_scaled)
     if not gmm.converged_:
         raise RuntimeError("EM did not converge; increase max_iter or inspect the data.")
-    # Step 4: Compare the groups with silhouette and optional species agreement.
-    scores = {}
-    for name, clusters in [("K-Means", km_labels), ("EM (GMM)", em_labels)]:
-        count = len(np.unique(clusters))
-        if not 1 < count < len(X_scaled):
-            raise ValueError("Silhouette requires 2 to n_samples-1 populated clusters.")
-        scores[name] = silhouette_score(X_scaled, clusters)
-        print(f"{name}: silhouette={scores[name]:.4f}; cluster counts={np.bincount(clusters)}")
-        if labels is not None:
-            print(f"  Adjusted Rand index vs species: {adjusted_rand_score(labels, clusters):.4f}")
-    print(f"EM converged: {gmm.converged_}; iterations: {gmm.n_iter_}")
-    print("Larger silhouette on this dataset:", max(scores, key=scores.get))
-    print("This comparison does not establish that one method is always better.")
-    print("First sample's EM membership probabilities:", gmm.predict_proba(X_scaled[:1])[0].round(4))
+    # Step 4: Compare the silhouette scores as shown in the lab record.
+    km_score = silhouette_score(X_scaled, km_labels)
+    em_score = silhouette_score(X_scaled, em_labels)
+    print(f"k-Means Silhouette Score: {km_score:.3f}")
+    print(f"EM (GMM) Silhouette Score: {em_score:.3f}")
+    print("\nComparison:")
+    if em_score > km_score:
+        print("EM (GMM) clustering performs slightly better than k-Means based on silhouette score.")
+    elif km_score > em_score:
+        print("k-Means clustering performs slightly better than EM (GMM) based on silhouette score.")
+    else:
+        print("Both clustering algorithms perform similarly based on silhouette score.")
 
     # Step 5: Save the clustering plot and assignments.
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)

@@ -48,7 +48,7 @@ export function predictHeart(model, raw) {
     if (!model.states[feature].includes(evidence[feature])) throw new Error(`Invalid category for ${feature}.`);
   }
   const scores = [0, 1].map(target => {
-    const row = { ...evidence, target };
+    const row = { ...evidence, [model.target ?? "target"]: target };
     return model.cpds.reduce((total, cpd) => {
       let index = 0;
       cpd.variables.forEach((variable, i) => { index = index * cpd.cardinality[i] + cpd.states[variable].indexOf(row[variable]); });

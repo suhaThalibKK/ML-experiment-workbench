@@ -121,7 +121,7 @@ def update_archive(path, program, output, data, iris, scores, standalone, proven
 
 **Method:** Shuffle the 150 reference Iris rows with a fixed seed, then use `KFold` to form five groups. Train a fresh entropy decision tree on four folds and score the remaining fold. Report each score and its mean.
 
-**Data:** Option A uses the embedded reference Iris data. To use Option B, copy `data/iris_cv.csv` to `iris.csv` in the working directory or supply your own `iris.csv`, then switch the commented loader lines. The original `data/iris.csv` is used by the other Iris experiments.
+**Data:** Option A uses the embedded reference Iris data. To use Option B, copy `data/iris_cv.csv` to `iris.csv` in the working directory or supply your own `iris.csv`, then switch the commented loader lines. Experiments 5 and 6 use the same reference rows.
 
 **Observed scores:** Fold accuracies are `{fold_accuracies}`. The mean scores are accuracy `{means["Accuracy"]:.3f}`, macro precision `{means["Precision"]:.3f}`, macro recall `{means["Recall"]:.3f}` and macro F1 `{means["F1-score"]:.3f}`.
 

@@ -1,35 +1,19 @@
-"""Export actual verified Python models and results for browser exploration."""
+"""Refresh the workbench model and output data from its bundled programs."""
 from pathlib import Path
 import contextlib
 import importlib.util
 import io
 import json
-import shutil
 import sys
+
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix
-from sklearn.preprocessing import StandardScaler
-from sklearn.cluster import KMeans
-from sklearn.mixture import GaussianMixture
 
+from reference_runs import DATASETS, export_run
 from sync_experiment_07 import sync as sync_experiment_07
 
-ROOT=Path(__file__).resolve().parents[3]
-BASE=ROOT/'output/computing_lab1'
-RUN=ROOT/'output/computing_lab1_run'
-DIST=Path(__file__).resolve().parents[1]/'dist'
-ASSETS=DIST/'assets'
-ASSETS.mkdir(exist_ok=True)
-
-def load(number, path=None):
- p=path if path is not None else next(BASE.glob(f'{number:02d}_*.py'))
- spec=importlib.util.spec_from_file_location('exp'+str(number),p)
- module=importlib.util.module_from_spec(spec)
- sys.modules[spec.name]=module
- spec.loader.exec_module(module)
- return module,p
+ASSETS = Path(__file__).resolve().parents[1] / "dist" / "assets"
 
 def serial(obj):
  if isinstance(obj,(np.ndarray,pd.Index)): return obj.tolist()
@@ -37,104 +21,60 @@ def serial(obj):
  if isinstance(obj,Path): return str(obj)
  raise TypeError(type(obj))
 
-def dataset(name):
- frame=pd.read_csv(BASE/'data'/f'{name}.csv',na_values=['?'])
- clean=frame.astype(object).where(frame.notna(),None)
- return {'columns':list(frame.columns),'rows':clean.values.tolist(),'count':len(frame)}
+def export_naive_bayes(assets):
+ program=assets/'02_naive_bayes.py'
+ spec=importlib.util.spec_from_file_location('reference_exp2',program)
+ module=importlib.util.module_from_spec(spec)
+ sys.modules[spec.name]=module
+ spec.loader.exec_module(module)
+ path=assets/'naiv.csv'
+ frame=pd.read_csv(path)
+ with contextlib.redirect_stdout(io.StringIO()) as stdout:
+  model,X_test,y_test,predictions=module.main(path)
+ train,test=module.split_rows(len(frame))
+ correct=int(np.sum(y_test==predictions))
+ experiment={
+  'description':'Classify records in naiv.csv from glucose and blood pressure using Gaussian Naive Bayes.',
+  'datasetLabel':f'naiv.csv · {len(frame):,} records',
+  'split':f'{len(train)} train · {len(test)} test',
+  'metrics':[
+   {'label':'Test accuracy','value':f'{correct/len(test):.2%}','note':f'{correct} of {len(test)} test records'},
+   {'label':'Features','value':'2','note':'Glucose and blood pressure'},
+   {'label':'Shuffle seed','value':'42','note':'Same split as the lab record'},
+  ],
+  'source':program.read_text(),'output':stdout.getvalue(),'datasets':['naiv'],'uploadDatasets':['naiv'],
+  'uploadHelp':'Upload naiv.csv with glucose and bloodpressure as inputs and diabetes (0 or 1) as the target.',
+ }
+ data={'columns':list(frame.columns),'rows':frame.values.tolist(),'count':len(frame)}
+ fitted={
+  'classes':model.classes_,'means':model.means_,'variances':model.variances_,
+  'logPriors':model.log_priors_,'features':module.FEATURES,'defaults':X_test[0],
+  'trainCount':len(train),'testRows':test,'predictions':predictions,'correct':correct,
+  'matrix':confusion_matrix(y_test,predictions,labels=model.classes_),
+ }
+ return experiment,data,fitted
 
-previous_pack=json.loads((ASSETS/'lab-data.json').read_text())
-old_experiments={exp['id']:exp for exp in previous_pack['experiments']}
-pack={'datasets':{name:dataset(name) for name in ['weather','iris','wine','heart','spam']},'experiments':[],'models':{}}
-pack['datasets']['marks']=previous_pack['datasets']['marks']
-meta=[
- ('ID3 algorithm','Decision trees','Build a decision tree using information gain and classify new weather conditions.','Weather · 14 records','Categorical ID3','4 predictors · 2 classes',
-  [('Training fit','14 / 14','Training data only'),('Root feature','Outlook','Highest information gain'),('New prediction','Yes','Sunny · normal humidity')]),
- ('Naive Bayes classifier','Probabilistic learning','Evaluate a Gaussian Naive Bayes classifier implemented from scratch on Iris and Wine.','Iris & Wine · 328 records','Gaussian Naive Bayes','80 / 20 stratified split',
-  [('Iris accuracy','96.67%','29 of 30 test records'),('Wine accuracy','97.22%','35 of 36 test records'),('Implementation','From scratch','Stable log likelihoods')]),
- ('Document classifier','Natural language processing','Identify spam using a training-only word vocabulary and Multinomial Naive Bayes.','SMS · 5,574 documents','Multinomial Naive Bayes','4,127 train · 1,032 test',
-  [('Accuracy','98.45%','1,016 of 1,032 messages'),('Spam precision','96.67%','116 true / 120 predicted'),('Spam recall','90.62%','116 of 128 spam messages')]),
- ('Heart disease diagnosis','Bayesian networks','Learn a discrete Bayesian network and infer a class from held-out Cleveland records.','Cleveland · 303 records','Bayesian network','242 train · 61 test',
-  [('Test accuracy','86.89%','53 of 61 held-out records'),('Predictors','13','Training-only preprocessing'),('Network','14 nodes','Discrete CPDs · BDeu prior')]),
- ('EM & K-Means clustering','Unsupervised learning','Compare K-Means and an EM-fitted Gaussian mixture on the same standardized Iris features.','Iris · 150 records','K-Means & Gaussian mixture','3 clusters · 4 features',
-  [('K-Means silhouette','0.4599','Higher silhouette in this run'),('EM silhouette','0.3742','Adjusted Rand index 0.9039'),('EM convergence','19 iterations','Full covariance · 3 components')]),
- ('K-nearest neighbors','Instance-based learning','Classify Iris with three nearest neighbors after fitting the scaler on training data.','Iris · 150 records','KNN · k = 3','90 train · 60 test',
-  [('Test accuracy','95.00%','57 of 60 records'),('Correct predictions','57','3 incorrect predictions'),('Neighbors','k = 3','Euclidean distance · scaled')]),
- ('5-fold cross validation','Model evaluation','','','','5 folds · 120 / 30 each',[]),
- ('Google Colab familiarization','Cloud notebooks','Practice notebook execution, numerical operations, files, plotting and a simple ML workflow.','NumPy · pandas · Iris','Python notebook workflow','CPU runtime sufficient',
-  [('CSV round trip','Passed','Written and read back correctly'),('Iris accuracy','96.67%','120 train · 30 test'),('Libraries','NumPy + pandas','Matrix operations & charts')]),
-]
-for number,record in enumerate(meta,1):
- title,category,description,data_label,method,split,metrics=record
- if number==7:
-  pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'split':split})
-  continue
- path=next(BASE.glob(f'{number:02d}_*.py'))
- study_source=ASSETS/path.name
- if not study_source.exists(): shutil.copy2(path,study_source)
- if number==1:
-  id3,_=load(number,study_source)
-  id3.DATA_FILE=ASSETS/'weather.csv'
-  with contextlib.redirect_stdout(io.StringIO()) as stdout: tree=id3.main()
-  output=stdout.getvalue()
- else:
-  output=(RUN/(path.stem+'.txt')).read_text().replace(str(BASE/'results'),'./results')
- pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'description':description,
-  'datasetLabel':data_label,'method':method,'split':split,'metrics':[{'label':m[0],'value':m[1],'note':m[2]} for m in metrics],
-  'source':study_source.read_text(),'filename':path.name,'notebook':old_experiments[number].get('notebook'),'output':output,
-  'datasets':{1:['weather'],2:['iris','wine'],3:['spam'],4:['heart'],5:['iris'],6:['iris'],8:['marks','iris']}[number]})
+def refresh(assets=ASSETS):
+ path=assets/'lab-data.json'
+ pack=json.loads(path.read_text())
+ for experiment in pack['experiments']:
+  number=experiment['id']
+  if number==2:
+   updates,pack['datasets']['naiv'],pack['models']['gaussian']=export_naive_bayes(assets)
+  elif number in DATASETS:
+   updates,key,data,model,fitted,files=export_run(number,assets)
+   pack['datasets'][key]=data
+   pack['models'][model]=fitted
+   for filename in ('heart_evaluation.png','clustering_comparison.png'):
+    if filename in files:
+     (assets/filename).write_bytes(files[filename])
+  else:
+   continue
+  experiment.update(updates)
+ path.write_text(json.dumps(pack,default=serial,ensure_ascii=True,allow_nan=False,separators=(',',':')))
+ sync_experiment_07(assets)
+ print('Exported eight reference runs and fitted browser models.')
 
-def tree_json(node):
- return {'prediction':str(node.prediction),'attribute':node.attribute,
-         'children':{str(k):tree_json(v) for k,v in node.children.items()}}
-pack['models']['id3']=tree_json(tree)
-nb,_=load(2)
-pack['models']['gaussian']={}
-for name in ['iris','wine']:
- frame=pd.read_csv(BASE/'data'/f'{name}.csv')
- Xtr,Xte,ytr,yte=train_test_split(frame.iloc[:,:-1],frame.iloc[:,-1],test_size=.2,random_state=42,stratify=frame.iloc[:,-1])
- model=nb.GaussianNBFromScratch().fit(Xtr,ytr)
- preds=model.predict(Xte)
- pack['models']['gaussian'][name]={'classes':model.classes_,'means':model.means_,'variances':model.variances_,
-  'logPriors':model.log_priors_,'features':list(frame.columns[:-1]),'defaults':Xte.iloc[0].values,
-  'testRows':Xte.index.tolist(),'matrix':confusion_matrix(yte,preds,labels=model.classes_)}
-doc,_=load(3)
-with contextlib.redirect_stdout(io.StringIO()): pipeline,train_text,test_text=doc.main()
-vec,classifier=pipeline.steps[0][1],pipeline.steps[1][1]
-pack['models']['document']={'vocabulary':vec.vocabulary_,'classes':classifier.classes_,
- 'featureLogProb':classifier.feature_log_prob_,'classLogPrior':classifier.class_log_prior_}
-heartmod,_=load(4)
-heartmod.RESULTS_DIR=ROOT/'tmp/computing_lab_review/site_model_exports'
-with contextlib.redirect_stdout(io.StringIO()): model,test_d,states,probabilities=heartmod.main()
-frame=pd.read_csv(BASE/'data/heart.csv',na_values=['?'])
-train,test=train_test_split(frame,test_size=.2,random_state=42,stratify=frame.target)
-_,_,_,rules=heartmod.discretize_training_and_test(train,test)
-cpds=[{'variable':cpd.variable,'variables':cpd.variables,'cardinality':cpd.cardinality,
-       'states':cpd.state_names,'values':cpd.values.flatten()} for cpd in model.get_cpds()]
-pack['models']['heart']={'cpds':cpds,'rules':rules,'features':heartmod.FEATURES,'continuous':heartmod.CONTINUOUS,
- 'states':states,'edges':list(model.edges()),'defaultRaw':test.iloc[0][heartmod.FEATURES].to_dict(),
- 'defaultDiscrete':test_d.iloc[0].to_dict(),'firstPresence':probabilities[0],
- 'predictions':pd.read_csv(RUN/'heart_predictions.csv').to_dict('records')}
-iris=pd.read_csv(BASE/'data/iris.csv')
-X=iris.iloc[:,:4].values
-scaler=StandardScaler().fit(X)
-scaled=scaler.transform(X)
-gmm=GaussianMixture(n_components=3,covariance_type='full',n_init=10,max_iter=500,reg_covar=1e-6,random_state=42).fit(scaled)
-km=KMeans(n_clusters=3,n_init=10,random_state=42).fit(scaled)
-assign=pd.read_csv(RUN/'cluster_assignments.csv')
-assert np.array_equal(km.labels_,assign.kmeans)
-assert np.array_equal(gmm.predict(scaled),assign.em_gmm)
-pack['models']['clustering']={'scaled':scaled,'kmeans':assign.kmeans.values,'em':assign.em_gmm.values,
- 'kmeansCenters':km.cluster_centers_,'emMeans':gmm.means_,'memberships':gmm.predict_proba(scaled)}
-Xtr,Xte,ytr,yte=train_test_split(iris.iloc[:,:4],iris.species,test_size=.4,random_state=42,stratify=iris.species)
-scaler=StandardScaler().fit(Xtr)
-pack['models']['knn']={'trainX':scaler.transform(Xtr),'trainY':ytr.to_numpy(),'mean':scaler.mean_,'scale':scaler.scale_,
- 'trainRows':Xtr.index,'default':Xte.iloc[0].values,'predictions':pd.read_csv(RUN/'knn_predictions.csv').to_dict('records')}
-(ASSETS/'lab-data.json').write_text(json.dumps(pack,default=serial,ensure_ascii=True,allow_nan=False,separators=(',',':')))
-for path in (BASE/'data').iterdir():
- if path.suffix=='.csv': study_source=ASSETS/path.name
- if not study_source.exists(): shutil.copy2(path,study_source)
-for name in ['heart_network.png','clustering_comparison.png','colab_demo.png']:
- shutil.copy2(RUN/name,ASSETS/name)
-sync_experiment_07(ASSETS)
-print('Exported 8 experiments, 7 full datasets, fitted models, verified outputs and downloads.')
-print('Data JSON:',(ASSETS/'lab-data.json').stat().st_size,'bytes')
+
+if __name__=='__main__':
+ refresh()

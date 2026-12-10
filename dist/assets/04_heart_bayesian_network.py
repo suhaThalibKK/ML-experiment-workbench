@@ -1,146 +1,79 @@
-"""Experiment 4: learn a discrete Bayesian network on Cleveland heart data.
-
-Educational classification experiment; these predictions are not clinical diagnoses.
-Uses pgmpy 1.0.0, with training-only discretization and a held-out test set.
-"""
+"""Experiment 4: reproduce the record's Categorical Naive Bayes fallback."""
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import networkx as nx
 import numpy as np
 import pandas as pd
-from pgmpy.estimators import BayesianEstimator, HillClimbSearch
-from pgmpy.inference import VariableElimination
-from pgmpy.models import DiscreteBayesianNetwork
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.metrics import (ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score,
+                             classification_report, confusion_matrix, roc_auc_score)
 from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import CategoricalNB
 
 BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 DATA_FILE = BASE_DIR / "data" / "heart.csv"
 RESULTS_DIR = BASE_DIR / "results"
-CONTINUOUS = ["age", "trestbps", "chol", "thalach", "oldpeak"]
-# Original UCI Cleveland coding, NOT the recoded categories of some Kaggle files.
-CATEGORIES = {
-    "sex": [0, 1], "cp": [1, 2, 3, 4], "fbs": [0, 1], "restecg": [0, 1, 2],
-    "exang": [0, 1], "slope": [1, 2, 3], "ca": [0, 1, 2, 3], "thal": [3, 6, 7],
-}
-FEATURES = CONTINUOUS + list(CATEGORIES)
-
-
-class StableHillClimbSearch(HillClimbSearch):
-    def _legal_operations(self, *args, **kwargs):
-        # Fix the order of tied moves, which pgmpy can otherwise take from a set.
-        operations = super()._legal_operations(*args, **kwargs)
-        return sorted(operations, key=lambda candidate: candidate[0])
-
-
-def discretize_training_and_test(train, test):
-    train_d, test_d = pd.DataFrame(index=train.index), pd.DataFrame(index=test.index)
-    states, rules = {}, {}
-    for column in FEATURES:
-        if train[column].notna().sum() == 0:
-            raise ValueError(f"No observed training values in {column}.")
-        if column in CONTINUOUS:
-            replacement = float(train[column].median())
-            train_values = train[column].fillna(replacement)
-            test_values = test[column].fillna(replacement)
-            cuts = np.unique(np.quantile(train_values, [1 / 3, 2 / 3]))
-            train_d[column] = np.searchsorted(cuts, train_values, side="right")
-            test_d[column] = np.searchsorted(cuts, test_values, side="right")
-            states[column] = list(range(len(cuts) + 1))
-            rules[column] = {"median": replacement, "cut_points": cuts.tolist()}
-        else:
-            replacement = int(train[column].mode().iloc[0])
-            train_d[column] = train[column].fillna(replacement).astype(int)
-            test_d[column] = test[column].fillna(replacement).astype(int)
-            states[column] = CATEGORIES[column]
-            rules[column] = {"mode": replacement, "states": CATEGORIES[column]}
-    return train_d, test_d, states, rules
+TARGET = "output"
+CONTINUOUS = ["age", "trtbps", "chol", "thalachh", "oldpeak"]
+FEATURES = ["age", "sex", "cp", "trtbps", "chol", "fbs", "restecg", "thalachh",
+            "exng", "oldpeak", "slp", "caa", "thall"]
 
 
 def main():
-    # Step 1: Read and verify the data and its category encodings.
-    data = pd.read_csv(DATA_FILE, na_values=["?", "", "NA"])
-    required = FEATURES + ["target"]
-    if not set(required).issubset(data.columns):
-        raise ValueError("Expected UCI Cleveland columns: " + ", ".join(required))
-    data = data[required].apply(pd.to_numeric, errors="raise").dropna(subset=["target"])
-    if not data["target"].isin([0, 1]).all():
-        raise ValueError("target must be 0=absence, 1=presence (map original num > 0 to 1).")
-    data["target"] = data["target"].astype(int)
-    for column, domain in CATEGORIES.items():
-        if not data[column].dropna().isin(domain).all():
-            raise ValueError(f"{column} must use original Cleveland states {domain}.")
-    if np.isinf(data[FEATURES].to_numpy()).any():
-        raise ValueError("Features cannot contain infinite values.")
-    # Step 2: Hold out test records. Fit missing-value replacements and bins on the training
-    # rows.
-    train, test = train_test_split(data, test_size=0.2, random_state=42, stratify=data["target"])
-    train_d, test_d, states, rules = discretize_training_and_test(train, test)
-    train_d["target"] = train["target"]
-    states["target"] = [0, 1]
+    # Step 1: Load the recoded heart measurements and the binary output label.
+    raw = pd.read_csv(DATA_FILE)[FEATURES + [TARGET]].apply(pd.to_numeric)
+    if not np.isfinite(raw.to_numpy()).all() or set(raw[TARGET]) != {0, 1}:
+        raise ValueError("Expected complete heart measurements and output labels 0 and 1.")
+    data = raw.copy()
+    print("Loaded dataset:", DATA_FILE.name)
+    print("Dataset shape:", data.shape)
+    print("Columns:", list(data.columns))
 
-    print(f"Records: {len(data)} | train={len(train)}, test={len(test)}")
-    print("Continuous features are binned using training-set tertiles.")
-    # Step 3: Learn the network arrows and fit the conditional probability tables.
-    structure = StableHillClimbSearch(train_d, state_names=states).estimate(
-        scoring_method="bic-d", max_indegree=2, max_iter=1000, show_progress=False
-    )
-    model = DiscreteBayesianNetwork()
-    # An edge-only constructor loses isolated variables, potentially the target.
-    model.add_nodes_from(train_d.columns)
-    model.add_edges_from(structure.edges())
-    estimator = BayesianEstimator(model, train_d, state_names=states)
-    # pgmpy 1.0.0 also rebuilds the graph inside BayesianEstimator from edges.
-    # Restore isolated nodes there so they receive their own prior CPDs.
-    estimator.model.add_nodes_from(model.nodes())
-    model.add_cpds(*estimator.get_parameters(
-        prior_type="BDeu", equivalent_sample_size=5, n_jobs=1
-    ))
-    if not model.check_model():
-        raise RuntimeError("Invalid Bayesian network.")
-    print("Learned edges:", sorted(model.edges()))
-    print("\nTraining preprocessing rules:")
+    # Step 2: Reproduce the record's full-data tertiles before the split.
+    # For an independent evaluation, learn bin boundaries from training rows only.
+    print("Continuous features to discretize:", CONTINUOUS)
+    cuts = {}
     for name in CONTINUOUS:
-        print(name, rules[name])
+        cuts[name] = np.percentile(data[name], [100 / 3, 200 / 3])
+        data[name] = np.searchsorted(cuts[name], data[name], side="right")
+    print("Value counts for discretized features (example):")
+    for name in CONTINUOUS:
+        print(name, data[name].value_counts().sort_index().to_dict())
 
-    # Step 4: Enter test measurements as evidence and infer the target probabilities.
-    inference = VariableElimination(model)
-    predictions, probabilities = [], []
-    for _, row in test_d.iterrows():
-        evidence = {column: int(row[column]) for column in FEATURES}
-        posterior = inference.query(["target"], evidence=evidence, show_progress=False)
-        ordered_states = posterior.state_names["target"]
-        predictions.append(ordered_states[int(np.argmax(posterior.values))])
-        probabilities.append(float(posterior.values[ordered_states.index(1)]))
-    # Step 5: Compare held-out predictions and save the graph and results.
-    print(f"\nHeld-out accuracy: {accuracy_score(test['target'], predictions):.4f}")
-    print("Confusion matrix: rows=actual, columns=predicted; order=[0, 1]")
-    print(confusion_matrix(test["target"], predictions, labels=[0, 1]))
-    print(classification_report(test["target"], predictions, labels=[0, 1], zero_division=0))
-    print("First held-out example (raw features):", test.iloc[0][FEATURES].to_dict())
-    print("Evidence after preprocessing:", test_d.iloc[0].to_dict())
-    print(f"P(target=1 | evidence) = {probabilities[0]:.4f}; prediction = {predictions[0]}")
-    print("Educational prediction only; probabilities are not clinically validated.")
+    # Step 3: Use the record's stratified 70/30 split with seed 42.
+    train, test = train_test_split(data, test_size=0.3, random_state=42, stratify=data[TARGET])
+    print("Train/Test shapes:", train.shape, test.shape)
+    print("Target distribution (train):\n", train[TARGET].value_counts(normalize=True))
+    print("Target distribution (test):\n", test[TARGET].value_counts(normalize=True))
 
+    # Step 4: Fit the fallback. In its network, output is the parent of every feature.
+    model = CategoricalNB(min_categories=(data[FEATURES].max() + 1).to_numpy())
+    model.fit(train[FEATURES], train[TARGET])
+    predictions = model.predict(test[FEATURES])
+    probabilities = model.predict_proba(test[FEATURES])[:, 1]
+
+    # Step 5: Print the recorded metrics and save the predictions and evaluation plot.
+    print("\nUsing Naive Bayes (sklearn CategoricalNB) as fallback demonstration.")
+    print("\n=== Naive Bayes (fallback) Evaluation on Test Set ===")
+    print(f"Accuracy: {accuracy_score(test[TARGET], predictions):.4f}")
+    print(f"ROC AUC: {roc_auc_score(test[TARGET], probabilities):.4f}")
+    print("\nClassification report:\n", classification_report(test[TARGET], predictions, digits=4))
+    matrix = confusion_matrix(test[TARGET], predictions)
+    print("Confusion matrix:\n", matrix)
+    results = test.assign(pred_prob_output1=probabilities, pred_output=predictions)
+    print(results.head(12).to_string())
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({"row": test.index, "actual": test["target"].to_numpy(),
-                  "predicted": predictions, "p_presence": probabilities}).to_csv(
-        RESULTS_DIR / "heart_predictions.csv", index=False
-    )
-    fig, ax = plt.subplots(figsize=(11, 7))
-    graph = nx.DiGraph(model)
-    levels = [sorted(nodes) for nodes in nx.topological_generations(graph)]
-    positions = {node: (i - (len(nodes) - 1) / 2, -depth)
-                 for depth, nodes in enumerate(levels) for i, node in enumerate(nodes)}
-    nx.draw_networkx(graph, pos=positions, ax=ax,
-                     node_color="#c5e5f5", node_size=1700, font_size=9, arrowsize=18)
-    ax.set_title("Learned Bayesian network - UCI Cleveland (training data)")
-    ax.axis("off")
+    results.to_csv(RESULTS_DIR / "heart_predictions.csv", index_label="row")
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+    RocCurveDisplay.from_predictions(test[TARGET], probabilities, ax=axes[0])
+    axes[0].plot([0, 1], [0, 1], linestyle="--", color="gray")
+    axes[0].set_title("ROC curve (Categorical Naive Bayes)")
+    ConfusionMatrixDisplay(matrix).plot(ax=axes[1], cmap="Blues", colorbar=False)
+    axes[1].set_title("Confusion matrix (Categorical Naive Bayes)")
     fig.tight_layout()
-    fig.savefig(RESULTS_DIR / "heart_network.png", dpi=160)
+    fig.savefig(RESULTS_DIR / "heart_evaluation.png", dpi=160)
     plt.close(fig)
-    return model, test_d, states, probabilities
+    return model, raw, test, cuts, results, matrix
 
 
 if __name__ == "__main__":

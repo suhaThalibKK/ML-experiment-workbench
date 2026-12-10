@@ -1,9 +1,9 @@
-"""Experiment 3: SMS document classification with Multinomial Naive Bayes."""
+"""Experiment 3: Multinomial Naive Bayes on the record's SMS data."""
 from pathlib import Path
 
 import pandas as pd
 from sklearn.feature_extraction.text import CountVectorizer
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
@@ -13,45 +13,30 @@ DATA_FILE = BASE_DIR / "data" / "spam.csv"
 
 
 def main():
-    # Step 1: Read the text and labels.
-    try:
-        data = pd.read_csv(DATA_FILE, encoding="utf-8")
-    except UnicodeDecodeError:
-        data = pd.read_csv(DATA_FILE, encoding="latin-1")
-    # Step 2: Clean and deduplicate messages.
+    # Step 1: Read the two reference columns and check the labels.
+    data = pd.read_csv(DATA_FILE, encoding="latin-1", usecols=["v1", "v2"])
     data = data.rename(columns={"v1": "label", "v2": "message"})[["label", "message"]]
-    data = data.dropna(subset=["label", "message"]).copy()
-    data["label"] = data["label"].str.strip().str.lower()
-    if not data["label"].isin(["ham", "spam"]).all():
-        raise ValueError("Labels must be 'ham' or 'spam'.")
-    data["message"] = data["message"].astype(str).str.strip()
-    data = data[data["message"].ne("")]
-    # Remove identical messages before splitting; duplicates can inflate test scores.
-    data["key"] = data["message"].str.lower().str.replace(r"\s+", " ", regex=True)
-    conflicts = data.groupby("key")["label"].nunique()
-    data = data[~data["key"].isin(conflicts[conflicts > 1].index)]
-    data = data.drop_duplicates("key")
-    # Step 3: Hold out test messages before learning the word vocabulary.
+    if data["message"].isna().any() or not data["label"].isin(["ham", "spam"]).all():
+        raise ValueError("Expected messages with ham or spam labels.")
+    sample = data.head().assign(label=data["label"].map({"ham": 0, "spam": 1}))
+    print("\nSample Data Set\n", sample)
+    print("\ncolumns\n", data.columns)
+
+    # Step 2: Reproduce the record's split (20% training, 80% testing).
     X_train, X_test, y_train, y_test = train_test_split(
-        data["message"], data["label"], test_size=0.2, random_state=42, stratify=data["label"]
+        data["message"], data["label"], test_size=0.8, random_state=42
     )
-    # Step 4: Train Multinomial Naive Bayes and predict the test labels.
-    model = make_pipeline(CountVectorizer(), MultinomialNB(alpha=1.0))
+    # Step 3: Learn the vocabulary and the classifier on the training messages.
+    model = make_pipeline(CountVectorizer(), MultinomialNB())
     model.fit(X_train, y_train)
+    # Step 4: Predict the labels and measure performance with spam as positive.
     predictions = model.predict(X_test)
-    # Step 5: Report the scores and classify two new messages.
-    print(f"Unique usable documents: {len(data)} | train={len(X_train)}, test={len(X_test)}")
-    print(f"Accuracy : {accuracy_score(y_test, predictions):.4f}")
-    print(f"Precision: {precision_score(y_test, predictions, pos_label='spam', zero_division=0):.4f}")
-    print(f"Recall   : {recall_score(y_test, predictions, pos_label='spam', zero_division=0):.4f}")
-    print(f"F1-score : {f1_score(y_test, predictions, pos_label='spam', zero_division=0):.4f}")
-    print("Confusion matrix: rows=actual, columns=predicted; order=[ham, spam]")
-    print(confusion_matrix(y_test, predictions, labels=["ham", "spam"]))
-    messages = ["Congratulations! Claim your free cash prize now", "Can we meet at the library after class?"]
-    print("\nNew document predictions:")
-    for message, label in zip(messages, model.predict(messages)):
-        print(f"{label}: {message}")
-    return model, X_train, X_test
+    matrix = confusion_matrix(y_test, predictions, labels=["ham", "spam"])
+    print("\nAccuracy:", accuracy_score(y_test, predictions))
+    print("Precision:", precision_score(y_test, predictions, pos_label="spam", zero_division=0))
+    print("Recall:", recall_score(y_test, predictions, pos_label="spam", zero_division=0))
+    print("Confusion Matrix:\n", matrix)
+    return model, X_train, X_test, matrix
 
 
 if __name__ == "__main__":
