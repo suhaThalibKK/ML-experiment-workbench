@@ -15,7 +15,7 @@ from pgmpy.models import DiscreteBayesianNetwork
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
-BASE_DIR = Path(globals().get("__file__", "Computing_Lab1.ipynb")).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 DATA_FILE = BASE_DIR / "data" / "heart.csv"
 RESULTS_DIR = BASE_DIR / "results"
 CONTINUOUS = ["age", "trestbps", "chol", "thalach", "oldpeak"]
@@ -25,6 +25,13 @@ CATEGORIES = {
     "exang": [0, 1], "slope": [1, 2, 3], "ca": [0, 1, 2, 3], "thal": [3, 6, 7],
 }
 FEATURES = CONTINUOUS + list(CATEGORIES)
+
+
+class StableHillClimbSearch(HillClimbSearch):
+    def _legal_operations(self, *args, **kwargs):
+        # Fix the order of tied moves, which pgmpy can otherwise take from a set.
+        operations = super()._legal_operations(*args, **kwargs)
+        return sorted(operations, key=lambda candidate: candidate[0])
 
 
 def discretize_training_and_test(train, test):
@@ -52,6 +59,7 @@ def discretize_training_and_test(train, test):
 
 
 def main():
+    # Step 1: Read and verify the data and its category encodings.
     data = pd.read_csv(DATA_FILE, na_values=["?", "", "NA"])
     required = FEATURES + ["target"]
     if not set(required).issubset(data.columns):
@@ -65,6 +73,8 @@ def main():
             raise ValueError(f"{column} must use original Cleveland states {domain}.")
     if np.isinf(data[FEATURES].to_numpy()).any():
         raise ValueError("Features cannot contain infinite values.")
+    # Step 2: Hold out test records. Fit missing-value replacements and bins on the training
+    # rows.
     train, test = train_test_split(data, test_size=0.2, random_state=42, stratify=data["target"])
     train_d, test_d, states, rules = discretize_training_and_test(train, test)
     train_d["target"] = train["target"]
@@ -72,7 +82,8 @@ def main():
 
     print(f"Records: {len(data)} | train={len(train)}, test={len(test)}")
     print("Continuous features are binned using training-set tertiles.")
-    structure = HillClimbSearch(train_d, state_names=states).estimate(
+    # Step 3: Learn the network arrows and fit the conditional probability tables.
+    structure = StableHillClimbSearch(train_d, state_names=states).estimate(
         scoring_method="bic-d", max_indegree=2, max_iter=1000, show_progress=False
     )
     model = DiscreteBayesianNetwork()
@@ -93,6 +104,7 @@ def main():
     for name in CONTINUOUS:
         print(name, rules[name])
 
+    # Step 4: Enter test measurements as evidence and infer the target probabilities.
     inference = VariableElimination(model)
     predictions, probabilities = [], []
     for _, row in test_d.iterrows():
@@ -101,6 +113,7 @@ def main():
         ordered_states = posterior.state_names["target"]
         predictions.append(ordered_states[int(np.argmax(posterior.values))])
         probabilities.append(float(posterior.values[ordered_states.index(1)]))
+    # Step 5: Compare held-out predictions and save the graph and results.
     print(f"\nHeld-out accuracy: {accuracy_score(test['target'], predictions):.4f}")
     print("Confusion matrix: rows=actual, columns=predicted; order=[0, 1]")
     print(confusion_matrix(test["target"], predictions, labels=[0, 1]))

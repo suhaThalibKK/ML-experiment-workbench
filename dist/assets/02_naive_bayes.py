@@ -7,7 +7,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
-BASE_DIR = Path(globals().get("__file__", "Computing_Lab1.ipynb")).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 # Last column is the target; every preceding column must be a numeric feature.
 DATA_FILES = [BASE_DIR / "data" / "iris.csv", BASE_DIR / "data" / "wine.csv"]
 
@@ -39,19 +39,24 @@ class GaussianNBFromScratch:
 
 
 def run_dataset(path):
+    # Step 1: Load the CSV and separate numeric features from class labels.
     data = pd.read_csv(path, na_values=["?", "", "NA"])
     data = data.dropna(subset=[data.columns[-1]])
     X = data.iloc[:, :-1].apply(pd.to_numeric, errors="raise")
     y = data.iloc[:, -1]
+    # Step 2: Split rows into training and test groups.
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
-    # Learn replacement values from training rows only.
+    # Step 3: Fit missing-value replacements, class priors, means and variances on training
+    # data.
     imputer = SimpleImputer(strategy="median", keep_empty_features=True)
     X_train = imputer.fit_transform(X_train)
     X_test = imputer.transform(X_test)
     model = GaussianNBFromScratch().fit(X_train, y_train)
+    # Step 4: Score all classes for each test row and pick the largest.
     predictions = model.predict(X_test)
+    # Step 5: Compare predicted and actual labels and print the scores.
     print(f"\nDataset: {path.name} | train={len(y_train)}, test={len(y_test)}")
     print(f"Accuracy: {accuracy_score(y_test, predictions):.4f}")
     print("Confusion matrix (class order:", list(model.classes_), ")")
@@ -61,8 +66,8 @@ def run_dataset(path):
     return model, X_test, np.asarray(y_test), predictions
 
 
-def main():
-    for path in DATA_FILES:
+def main(paths=DATA_FILES):
+    for path in paths:
         run_dataset(path)
 
 

@@ -6,6 +6,9 @@ Prepared on 13 November 2026 for the eight Computing Lab 1 experiments. Dataset 
 | --- | --- |
 | `weather.csv` | Transcribed the 14 Play Tennis examples from the supplied ID3 program. Original `id`, `outlook`, `temperature`, `humidity`, `windy`, `play` schema retained. |
 | `iris.csv` | Exported `sklearn.datasets.load_iris(as_frame=True)` in scikit-learn 1.7.2: 150 observations, four features, final `species` label. No synthetic observations. |
+| `iris_cv.csv` | Experiment 7 uses the 150 Iris rows embedded in `References/colab_reference.html`. Original order, measurement columns, and the `variety` label are retained. The workbench's other Iris experiments use `iris.csv`. |
+| `naiv.csv` | The complete 995-row diabetes CSV from the supplied Colab reference, with glucose, bloodpressure and diabetes. Optional uploaded input for Experiment 2. The standalone notebook’s default uses Iris and Wine. |
+| `marks.csv` | Three demonstration marks (78, 85, 92) for Experiment 8. This is a sample upload file for the same table that the program creates by default. |
 | `wine.csv` | Exported `sklearn.datasets.load_wine(as_frame=True)` in scikit-learn 1.7.2: 178 observations, 13 features, final `class` label. Labels are `class_0`, `class_1`, `class_2`. |
 | `processed.cleveland.data` | Original 303-row processed Cleveland member of the official UCI Heart Disease ZIP. Headerless, with original diagnosis codes 0 through 4 and missing-value markers retained. |
 | `heart.csv` | Added headers to the preceding Cleveland file; replaced final diagnosis with `target = int(num > 0)`. All original feature encodings and `?` markers retained. No imputation/discretization is done in this file. |

@@ -10,7 +10,7 @@ An interactive machine learning companion for learners and instructors, covering
 - Explore clustering coordinates and memberships, select cross-validation folds and calculate matrix products and student-mark summaries.
 - Search and paginate the complete Weather, Iris, Wine, Cleveland and SMS datasets; download each CSV.
 - Read, copy and download the complete Python programs.
-- Download the consolidated lab PDF, Colab notebook and original program package.
+- Download the supplied printable record, each standalone study notebook and the complete program package.
 - Share a direct link to a particular experiment and tab.
 
 ## Execution model
@@ -37,6 +37,15 @@ npm run check
 
 `export_lab_data.py` rebuilds `lab-data.json` using the corrected Python programs in the parent workspace and their real fitted parameters. It requires the same Python libraries as the original lab. The app has no runtime Python dependency.
 
+Each experiment has a standalone notebook linked in its Python program tab. CSV-based
+notebooks offer embedded data by default and an uploaded-file option. The Python program tab links each compatible CSV and, where applicable, the dataset example in the printable record. For local
+Python runs, use the ZIP so the CSV files are placed in the expected data directory.
+
+To refresh Experiment 7 after editing its bundled standalone notebook, run
+`python3 scripts/sync_experiment_07.py` with pandas and scikit-learn installed.
+This refreshes the script, CSV, browser results, and ZIP.
+The workbench serves the supplied printable PDF separately.
+
 ## Validation
 
 - 143 model checks, including equality of all 61 heart posteriors and 60 KNN test predictions against Python.
@@ -60,12 +69,18 @@ Validation: all 63 steps rendered in browser checks; entropy extremes/balance, d
 
 ### Previous-year question studio
 
-The **Previous-year questions** tab contains 23 guides and 117 steps across all
+The **Previous-year questions** tab contains 32 guides and 194 steps across all
 8 experiments. Search by text, year or question ID and filter by experiment and
-source. The source is the user's 12-page `KTU_MTech_AML_Experiment_Topics_PYQ_Dataset_Pack.pdf`;
-record-level page references and evidence limitations are visible in the app.
-University-paper records, secondary transcriptions, internal papers, question-bank
-prompts, model questions and newly created practice remain distinguishable.
+source. Sources include the question pack, individual AML exam papers, the AML
+syllabus and model paper, and the Computing Lab 1 syllabus. Each guide identifies
+its source and page.
+
+Experiment 7 includes the five-fold lab task, worked confusion matrices, a
+threshold-by-threshold ROC and AUC calculation, and questions on validation and
+classifier performance. Guides use the printed data or a labelled illustration.
+Each guide starts with basic definitions and includes an exam-ready answer and syllabus textbook references. The evaluation guides include an interactive
+memory aid for confusion-matrix formulas. The standalone Colab notebook is
+available from Experiment 7’s Python program tab.
 
 `dist/pyq-data.js` stores the transcribed questions and supplied tables.
 `dist/pyq-math.js` computes the numerical walkthroughs; `dist/pyq.js` renders them.

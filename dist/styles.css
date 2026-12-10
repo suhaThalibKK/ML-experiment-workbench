@@ -17,3 +17,20 @@
 
 /* ML Lab Companion branding */
 .brand{font-size:15px;gap:10px}.brand-mark{font:700 18px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-1px;padding-right:0;flex-shrink:0}.brand-sub{font-size:7px;letter-spacing:1px;line-height:1.8}
+
+.pyq-original-question { margin: 0; }
+.pyq-original-question > a { display: block; }
+.pyq-question-image { display: block; width: 100%; height: auto; background: #fff; }
+.pyq-original-question .pyq-question-image { border: 1px solid #e1e8f4; border-radius: 6px; }
+.pyq-original-question figcaption { margin-top: 6px; font-size: 12px; }
+@media print {
+  .pyq-print .pyq-question-image { max-height: 120mm; object-fit: contain; object-position: left top; break-inside: avoid; }
+}
+
+.pyq-memory-matrix { table-layout: fixed; }
+.pyq-memory-matrix th, .pyq-memory-matrix td { white-space: normal; }
+.pyq-memory-matrix small { display: block; color: #3c5475; margin-top: 4px; }
+.pyq-memory-matrix td.numerator { background: #dbe9ff; color: #163e7c; }
+.pyq-memory-matrix td.denominator { background: #fef1d6; color: #594216; }
+.pyq-textbook { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e1e8f4; }
+.pyq-textbook h5 { margin: 0 0 4px; font-size: 13px; }

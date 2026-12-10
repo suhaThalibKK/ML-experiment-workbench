@@ -9,13 +9,14 @@ from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 
-BASE_DIR = Path(globals().get("__file__", "Computing_Lab1.ipynb")).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 DATA_FILE = BASE_DIR / "data" / "iris.csv"
 RESULTS_DIR = BASE_DIR / "results"
 N_CLUSTERS = 3
 
 
 def main():
+    # Step 1: Read the measurements and hold the species label aside.
     data = pd.read_csv(DATA_FILE)
     # Species is used only for the external evaluation, never for fitting.
     target = next((c for c in data if c.lower() in {"species", "variety", "class"}), None)
@@ -24,7 +25,9 @@ def main():
     X = features.apply(pd.to_numeric, errors="raise").to_numpy()
     if X.shape[1] < 2 or not np.isfinite(X).all():
         raise ValueError("Expected at least two complete numeric feature columns.")
+    # Step 2: Scale the measurements to comparable units.
     X_scaled = StandardScaler().fit_transform(X)
+    # Step 3: Fit K-Means and the Gaussian mixture.
     kmeans = KMeans(n_clusters=N_CLUSTERS, n_init=10, random_state=42)
     # GaussianMixture learns its parameters using Expectation-Maximization.
     gmm = GaussianMixture(n_components=N_CLUSTERS, covariance_type="full",
@@ -33,6 +36,7 @@ def main():
     em_labels = gmm.fit_predict(X_scaled)
     if not gmm.converged_:
         raise RuntimeError("EM did not converge; increase max_iter or inspect the data.")
+    # Step 4: Compare the groups with silhouette and optional species agreement.
     scores = {}
     for name, clusters in [("K-Means", km_labels), ("EM (GMM)", em_labels)]:
         count = len(np.unique(clusters))
@@ -47,6 +51,7 @@ def main():
     print("This comparison does not establish that one method is always better.")
     print("First sample's EM membership probabilities:", gmm.predict_proba(X_scaled[:1])[0].round(4))
 
+    # Step 5: Save the clustering plot and assignments.
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), sharex=True, sharey=True)
     for ax, name, clusters, centers in zip(

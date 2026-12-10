@@ -8,12 +8,13 @@ import shutil
 import sys
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split, StratifiedKFold
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, recall_score, f1_score
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix
 from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans
 from sklearn.mixture import GaussianMixture
+
+from sync_experiment_07 import sync as sync_experiment_07
 
 ROOT=Path(__file__).resolve().parents[3]
 BASE=ROOT/'output/computing_lab1'
@@ -41,7 +42,10 @@ def dataset(name):
  clean=frame.astype(object).where(frame.notna(),None)
  return {'columns':list(frame.columns),'rows':clean.values.tolist(),'count':len(frame)}
 
+previous_pack=json.loads((ASSETS/'lab-data.json').read_text())
+old_experiments={exp['id']:exp for exp in previous_pack['experiments']}
 pack={'datasets':{name:dataset(name) for name in ['weather','iris','wine','heart','spam']},'experiments':[],'models':{}}
+pack['datasets']['marks']=previous_pack['datasets']['marks']
 meta=[
  ('ID3 algorithm','Decision trees','Build a decision tree using information gain and classify new weather conditions.','Weather · 14 records','Categorical ID3','4 predictors · 2 classes',
   [('Training fit','14 / 14','Training data only'),('Root feature','Outlook','Highest information gain'),('New prediction','Yes','Sunny · normal humidity')]),
@@ -55,20 +59,23 @@ meta=[
   [('K-Means silhouette','0.4599','Higher silhouette in this run'),('EM silhouette','0.3742','Adjusted Rand index 0.9039'),('EM convergence','19 iterations','Full covariance · 3 components')]),
  ('K-nearest neighbors','Instance-based learning','Classify Iris with three nearest neighbors after fitting the scaler on training data.','Iris · 150 records','KNN · k = 3','90 train · 60 test',
   [('Test accuracy','95.00%','57 of 60 records'),('Correct predictions','57','3 incorrect predictions'),('Neighbors','k = 3','Euclidean distance · scaled')]),
- ('5-fold cross validation','Model evaluation','Compare accuracy, macro precision, recall and F1 across five stratified validation folds.','Iris · 150 records','Entropy decision tree','5 folds · 120 / 30 each',
-  [('Mean accuracy','95.33%','Sample standard deviation 3.80%'),('Macro precision','0.9572','Equal weight per class'),('Macro F1','0.9531','Each row validated once')]),
+ ('5-fold cross validation','Model evaluation','','','','5 folds · 120 / 30 each',[]),
  ('Google Colab familiarization','Cloud notebooks','Practice notebook execution, numerical operations, files, plotting and a simple ML workflow.','NumPy · pandas · Iris','Python notebook workflow','CPU runtime sufficient',
   [('CSV round trip','Passed','Written and read back correctly'),('Iris accuracy','96.67%','120 train · 30 test'),('Libraries','NumPy + pandas','Matrix operations & charts')]),
 ]
 for number,record in enumerate(meta,1):
- module,path=load(number)
  title,category,description,data_label,method,split,metrics=record
+ if number==7:
+  pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'split':split})
+  continue
+ module,path=load(number)
  output=(RUN/(path.stem+'.txt')).read_text().replace(str(BASE/'results'),'./results')
- shutil.copy2(path,ASSETS/path.name)
- pack['experiments'].append({'id':number,'title':title,'category':category,'description':description,
+ study_source=ASSETS/path.name
+ if not study_source.exists(): shutil.copy2(path,study_source)
+ pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'description':description,
   'datasetLabel':data_label,'method':method,'split':split,'metrics':[{'label':m[0],'value':m[1],'note':m[2]} for m in metrics],
-  'source':path.read_text(),'filename':path.name,'output':output,
-  'datasets':{1:['weather'],2:['iris','wine'],3:['spam'],4:['heart'],5:['iris'],6:['iris'],7:['iris'],8:['iris']}[number]})
+  'source':study_source.read_text(),'filename':path.name,'notebook':old_experiments[number].get('notebook'),'output':output,
+  'datasets':{1:['weather'],2:['iris','wine'],3:['spam'],4:['heart'],5:['iris'],6:['iris'],8:['marks','iris']}[number]})
 
 id3,_=load(1)
 weather=pd.read_csv(BASE/'data/weather.csv',dtype=str)
@@ -119,23 +126,12 @@ Xtr,Xte,ytr,yte=train_test_split(iris.iloc[:,:4],iris.species,test_size=.4,rando
 scaler=StandardScaler().fit(Xtr)
 pack['models']['knn']={'trainX':scaler.transform(Xtr),'trainY':ytr.to_numpy(),'mean':scaler.mean_,'scale':scaler.scale_,
  'trainRows':Xtr.index,'default':Xte.iloc[0].values,'predictions':pd.read_csv(RUN/'knn_predictions.csv').to_dict('records')}
-cv=StratifiedKFold(5,shuffle=True,random_state=42)
-folds=[]
-for i,(train_idx,test_idx) in enumerate(cv.split(X,iris.species),1):
- tree=DecisionTreeClassifier(criterion='entropy',random_state=42).fit(X[train_idx],iris.species.iloc[train_idx])
- pred=tree.predict(X[test_idx]); true=iris.species.iloc[test_idx]
- folds.append({'fold':i,'accuracy':accuracy_score(true,pred),'precision':precision_score(true,pred,average='macro',zero_division=0),
-  'recall':recall_score(true,pred,average='macro',zero_division=0),'f1':f1_score(true,pred,average='macro',zero_division=0),
-  'validationRows':test_idx,'matrix':confusion_matrix(true,pred,labels=tree.classes_)})
-pack['models']['cv']={'folds':folds,'classes':['setosa','versicolor','virginica']}
 (ASSETS/'lab-data.json').write_text(json.dumps(pack,default=serial,ensure_ascii=True,allow_nan=False,separators=(',',':')))
 for path in (BASE/'data').iterdir():
- if path.suffix=='.csv': shutil.copy2(path,ASSETS/path.name)
+ if path.suffix=='.csv': study_source=ASSETS/path.name
+ if not study_source.exists(): shutil.copy2(path,study_source)
 for name in ['heart_network.png','clustering_comparison.png','colab_demo.png']:
  shutil.copy2(RUN/name,ASSETS/name)
-shutil.copy2(ROOT/'output/pdf/Computing_Lab1_Consolidated_Record.pdf',ASSETS/'Computing_Lab1_Record.pdf')
-shutil.copy2(BASE/'Computing_Lab1.ipynb',ASSETS/'Computing_Lab1.ipynb')
-shutil.copy2(ROOT/'output/Computing_Lab1_Corrected.zip',ASSETS/'Computing_Lab1_Programs.zip')
-shutil.copy2(BASE/'data/SOURCES.md',ASSETS/'DATA_SOURCES.md')
-print('Exported 8 experiments, 5 full datasets, fitted models, verified outputs and downloads.')
+sync_experiment_07(ASSETS)
+print('Exported 8 experiments, 7 full datasets, fitted models, verified outputs and downloads.')
 print('Data JSON:',(ASSETS/'lab-data.json').stat().st_size,'bytes')

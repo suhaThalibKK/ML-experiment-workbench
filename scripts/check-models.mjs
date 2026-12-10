@@ -16,5 +16,10 @@ for(const expected of lab.models.knn.predictions){const raw=lab.datasets.iris.ro
 assert.deepEqual(multiplyMatrix([1,2,3,4]),[7,10,15,22]);checks++;
 const validationRows=lab.models.cv.folds.flatMap(f=>f.validationRows);assert.equal(validationRows.length,150);assert.equal(new Set(validationRows).size,150);checks++;
 for(const probabilities of lab.models.clustering.memberships)assert.ok(Math.abs(probabilities.reduce((a,b)=>a+b)-1)<1e-9);
-for(const exp of lab.experiments){assert.ok(exp.source.includes('def main():'));assert.ok(exp.output.trim().length>100);}
+for(const exp of lab.experiments){
+ assert.match(exp.source,/^def main\(/m);
+ assert.ok(exp.output.trim().length>100);
+ assert.ok(exp.uploadDatasets.length);
+ assert.equal(exp.source,readFileSync(new URL('../dist/assets/'+exp.filename,import.meta.url),'utf8'));
+}
 console.log(`PASS: ${checks} model checks, all 61 heart posteriors and all 60 KNN test predictions match Python; full data and source present.`);

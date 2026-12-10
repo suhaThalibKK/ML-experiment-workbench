@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-BASE_DIR = Path(globals().get("__file__", "Computing_Lab1.ipynb")).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 DATA_FILE = BASE_DIR / "data" / "weather.csv"
 
 
@@ -69,21 +69,26 @@ def print_tree(node, indent=""):
 
 
 def main():
-    # Read the existing file; do not overwrite it or read before creating it.
+    # Step 1: Read the weather records and identify features and the label.
     data = pd.read_csv(DATA_FILE, dtype=str)
     target = "play"
     features = [name for name in data if name not in {target, "id"}]
     if target not in data or not features or data[features + [target]].isna().any().any():
         raise ValueError("Expected complete categorical features and a 'play' target.")
+    # Step 2: Calculate information gain for each feature.
+    # Step 3: Split on the highest-gain feature and repeat inside each group. Stop at a pure
+    # group or when features run out.
     print("Information gain:")
     for feature in features:
         print(f"  {feature}: {information_gain(data, feature, target):.4f}")
     root = id3(data, features, target)
     print("\nDecision tree:")
     print_tree(root)
+    # Step 4: Follow the new sample down the tree.
     sample = {"outlook": "sunny", "temperature": "hot", "humidity": "normal", "windy": "False"}
     print("\nNew sample:", sample)
     print("Predicted label:", classify(root, sample))
+    # Step 5: Count correct predictions on the training rows.
     correct = sum(classify(root, row) == row[target] for row in data.to_dict("records"))
     print(f"Training fit (not a test accuracy): {correct}/{len(data)}")
     return root

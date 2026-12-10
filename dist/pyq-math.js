@@ -27,8 +27,22 @@ export function clusterIteration(points,centers,metric='manhattan') {
 export function retrievalMetrics(total=80,relevant=55,retrieved=50,truePositive=40) {
  const tp=truePositive,fp=retrieved-tp,fn=relevant-tp,tn=total-tp-fp-fn;
  if([total,relevant,retrieved,tp,fp,fn,tn].some(v=>!Number.isFinite(v)||v<0)||!total)throw new Error('Counts must form a valid non-negative confusion matrix.');
+ return confusionMetrics({tp,fp,fn,tn});
+}
+export function confusionMetrics({tp,fp,fn,tn}) {
  const div=(a,b)=>b?a/b:null;
- return {tp,fp,fn,tn,precision:div(tp,tp+fp),recall:div(tp,tp+fn),accuracy:div(tp+tn,total),f1:div(2*tp,2*tp+fp+fn),fpr:div(fp,fp+tn)};
+ return {tp,fp,fn,tn,precision:div(tp,tp+fp),recall:div(tp,tp+fn),accuracy:div(tp+tn,tp+fp+fn+tn),f1:div(2*tp,2*tp+fp+fn),fpr:div(fp,fp+tn),specificity:div(tn,tn+fp)};
+}
+export function rocWalkthrough(thresholds) {
+ const points=thresholds.map(([threshold,tp,tn,fp,fn])=>({
+  threshold,tp,tn,fp,fn,tpr:tp/(tp+fn),fpr:fp/(fp+tn)
+ })).sort((a,b)=>a.fpr-b.fpr||a.tpr-b.tpr);
+ const areas=points.slice(1).map((point,i)=>{
+  const previous=points[i];
+  const width=point.fpr-previous.fpr;
+  return {from:previous.threshold,to:point.threshold,width,height:(previous.tpr+point.tpr)/2,area:width*(previous.tpr+point.tpr)/2};
+ });
+ return {points,areas,auc:areas.reduce((sum,segment)=>sum+segment.area,0)};
 }
 export function silhouetteFor(point,own,others,metric='euclidean') {
  const a=own.length?own.reduce((s,p)=>s+distance(point,p,metric),0)/own.length:0;
