@@ -58,14 +58,18 @@ def classify(node, sample):
     return node.prediction
 
 
-def print_tree(node, indent=""):
+def print_tree(node, child_indent="", branch=""):
     if node.attribute is None:
-        print(indent + "Predict: " + str(node.prediction))
+        print(f"{branch}Predict: {node.prediction}")
         return
-    print(indent + node.attribute + " [fallback=" + str(node.prediction) + "]")
-    for value, child in node.children.items():
-        print(indent + "  " + str(value) + ":")
-        print_tree(child, indent + "    ")
+    print(f"{branch}{node.attribute} [fallback={node.prediction}]")
+    children = list(node.children.items())
+    for index, (value, child) in enumerate(children, start=1):
+        last = index == len(children)
+        connector = "└── " if last else "├── "
+        # Keep the vertical line where another branch follows below.
+        continuation = "    " if last else "│   "
+        print_tree(child, child_indent + continuation, f"{child_indent}{connector}{value} → ")
 
 
 def main():
@@ -77,7 +81,7 @@ def main():
         raise ValueError("Expected complete categorical features and a 'play' target.")
     # Step 2: Calculate information gain for each feature.
     # Step 3: Split on the highest-gain feature and repeat inside each group. Stop at a pure
-    # group or when features run out.
+    # group or when features run out. Print the learned tree with branch lines.
     print("Information gain:")
     for feature in features:
         print(f"  {feature}: {information_gain(data, feature, target):.4f}")

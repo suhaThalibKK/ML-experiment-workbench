@@ -161,5 +161,5 @@ document.addEventListener('input',event=>{if(state.id===5&&state.tab==='interact
 document.addEventListener('keydown',event=>{if(event.target.getAttribute('role')==='tab'&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=['learn','pyq','output','interactive','dataset','program'];const index=tabs.indexOf(state.tab);const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length;route(state.id,tabs[next]);setTimeout(()=>$(`#tab-${tabs[next]}`)?.focus(),0);}});
 $('#share-button').innerHTML=icon('share');$('#share-button').addEventListener('click',()=>copy(location.href));
 window.addEventListener('hashchange',()=>{if(lab){readRoute();render();}});
-try {const response=await fetch('assets/lab-data.json?v=standalone-inputs');if(!response.ok)throw new Error('The lab data could not be loaded.');lab=await response.json();readRoute();render();}
+try {const response=await fetch('assets/lab-data.json?v=id3-tree');if(!response.ok)throw new Error('The lab data could not be loaded.');lab=await response.json();readRoute();render();}
 catch(error){$('#workspace').innerHTML=`<div class="loading-state"><h1>The workbench could not load</h1><p>${esc(error.message)}</p><button class="button primary" onclick="location.reload()">Try again</button></div>`;}

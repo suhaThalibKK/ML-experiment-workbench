@@ -23,8 +23,8 @@ DIST=Path(__file__).resolve().parents[1]/'dist'
 ASSETS=DIST/'assets'
 ASSETS.mkdir(exist_ok=True)
 
-def load(number):
- p=next(BASE.glob(f'{number:02d}_*.py'))
+def load(number, path=None):
+ p=path if path is not None else next(BASE.glob(f'{number:02d}_*.py'))
  spec=importlib.util.spec_from_file_location('exp'+str(number),p)
  module=importlib.util.module_from_spec(spec)
  sys.modules[spec.name]=module
@@ -68,18 +68,21 @@ for number,record in enumerate(meta,1):
  if number==7:
   pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'split':split})
   continue
- module,path=load(number)
- output=(RUN/(path.stem+'.txt')).read_text().replace(str(BASE/'results'),'./results')
+ path=next(BASE.glob(f'{number:02d}_*.py'))
  study_source=ASSETS/path.name
  if not study_source.exists(): shutil.copy2(path,study_source)
+ if number==1:
+  id3,_=load(number,study_source)
+  id3.DATA_FILE=ASSETS/'weather.csv'
+  with contextlib.redirect_stdout(io.StringIO()) as stdout: tree=id3.main()
+  output=stdout.getvalue()
+ else:
+  output=(RUN/(path.stem+'.txt')).read_text().replace(str(BASE/'results'),'./results')
  pack['experiments'].append({**old_experiments[number],'id':number,'title':title,'category':category,'description':description,
   'datasetLabel':data_label,'method':method,'split':split,'metrics':[{'label':m[0],'value':m[1],'note':m[2]} for m in metrics],
   'source':study_source.read_text(),'filename':path.name,'notebook':old_experiments[number].get('notebook'),'output':output,
   'datasets':{1:['weather'],2:['iris','wine'],3:['spam'],4:['heart'],5:['iris'],6:['iris'],8:['marks','iris']}[number]})
 
-id3,_=load(1)
-weather=pd.read_csv(BASE/'data/weather.csv',dtype=str)
-tree=id3.id3(weather,[c for c in weather if c not in {'id','play'}])
 def tree_json(node):
  return {'prediction':str(node.prediction),'attribute':node.attribute,
          'children':{str(k):tree_json(v) for k,v in node.children.items()}}
